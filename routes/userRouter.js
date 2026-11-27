@@ -1,6 +1,8 @@
 const router = require('express').Router();
 
-const { signUp, getAllUsers, getOneUser, updateUser, Login, deleteUser, verifyEmail, forgotPassword, resetPassword } = require('../controllers/user')
+const { signUp, getAllUsers, getOneUser, updateUser, Login, deleteUser, verifyEmail, forgotPassword, resetPassword,resendOTP ,changePassword} = require('../controllers/user')
+
+const { authenticate } = require('../middleware/authorization')
 
 router.post('/signup', signUp)
 
@@ -18,6 +20,9 @@ router.post('/verifyaccount', verifyEmail)
 
 router.put('/updateUser/:id', updateUser )
 
+router.post('/resendotp', resendOTP)
+
+router.post('/changepassword', authenticate, changePassword)
 
 
 router.delete('/deleteAsap/:id', deleteUser)

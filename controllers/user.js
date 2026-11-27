@@ -3,8 +3,8 @@ const bcrypt = require('bcrypt')
 const  sendEmail  = require('../utils/emails')
 
 const otp_generator = require('otp-generator')
-
-
+const {signUpTemplate }= require('../utils/emailTemplate.js')
+const { resendOTPTemplate }= require('../utils/emailTemplate.js')
 exports.signUp = async (req, res) => {
   try {
     const { fullName, email, gender, password, age } = req.body;
@@ -19,7 +19,7 @@ const saltedRounds = await bcrypt.genSalt(10)
 const hashedPassword = await bcrypt.hash(password, saltedRounds)
    
 const otp = otp_generator.generate(6,{ lowerCaseAlphabets: false, upperCaseAlphabets: false, specialChars: false});
-
+const otpExpiresAt = new Date( Date.now() + 2 * 60 * 1000 )
 
 const data = {
       fullName,
@@ -27,7 +27,8 @@ const data = {
       gender,
       password: hashedPassword,
       age,
-      otp
+      otp,
+     otpExpiresAt
     }
 
     const newUser = await userModel.create(data);
@@ -36,9 +37,8 @@ const data = {
             name: newUser.fullName,
             email: newUser.email,
             subject: 'Welcome to Zanzibar',
-            htmlContent: `<html><head></head><body><p>Hello ${newUser.fullName},</p>we are thrilled to have you on board please use the otp to verify your account.</p><br> ${otp} </body></html>`
-        };
-
+            htmlContent: signUpTemplate(newUser.fullName, otp, otpExpiresAt.toLocaleString())
+    }
         await sendEmail(emailContent);
     
         res.status(201).json({
@@ -292,3 +292,74 @@ exports.resetPassword = async (req, res) => {
     });
   }
 };
+
+exports.resendOTP = async (req,res) =>{
+        try {
+    const {email}= req.body;
+    const user = await userModel.findOne({ email: email.toLowerCase()})
+        if (!user) {
+            return res.status(404).json({
+                message: 'User not found'
+            })
+        
+        }
+    const otp = otp_generator.generate(6, {upperCaseAlphabets: false, lowerCaseAlphabets: false, specialChars: false})
+
+    const emailContent = {
+                subject: 'password Reset',
+                email,
+                name: user.fullName,
+                htmlContent: resendOTPTemplate(user.fullName, otp, otpExpiresAt.toLocaleString())
+            };
+            user.otp = otp
+            user.otpExpiresAt = otpExpiresAt
+            await sendEmail(emailContent)
+            await user.save()
+        res.status(200).json({
+        message: 'New OTP sent, please check your email'
+        })
+
+        } catch (error) {
+        res.status(500).json({
+            message:error.message
+        })
+    }
+    }
+
+
+
+    exports.changePassword = async (req, res) => {
+    try {
+        const { id } = req.user
+        const { oldPassword, newPassword, confirmPassword} = req.body
+        const user = await userModel.findById(id);
+
+        if (newPassword !== confirmPassword) {
+            return res.status(400).json({
+                message: 'Password does not match'
+            })
+        }
+
+        const verifyPassword = await bcrypt.compare(oldPassword, user.password)
+        if (verifyPassword == false) {
+            return res.status(400).json({
+                message: 'Incorrect Password'
+            })
+        }
+
+        const saltedRounds = await bcrypt.genSalt(10)
+        const hashedPassword = await bcrypt.hash(newPassword, saltedRounds)
+
+        user.password = hashedPassword
+        await user.save()
+
+        res.status(200).json({
+            message: 'Password changed successfully'
+        })
+
+    } catch (error) {
+        res.status(500).json({
+            message: error.message
+        })
+    }
+}
